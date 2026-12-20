@@ -1,0 +1,49 @@
+Package: fieldRel
+Type: Package
+Title: Field Reliability from Warranty Returns
+Version: 1.0.0
+Authors@R:
+    person("Nicholas", "Nemirsky", email = "nemirsky@gmail.com", role = c("aut", "cre", "cph"))
+Description: The warranty-returns workflow end to end, kept small enough to
+    learn in an afternoon. Builds the one-row-per-part-interval table from raw
+    claims and a fleet roster with the cascading created/completed date logic
+    for interim replacements, an optional warranty window and roster exit
+    dates; turns it into Nevada and cohort charts (deployment cohort by calendar
+    period, age in service or usage) with exposure, margins and a signature
+    read (age, calendar or cohort); fits two-parameter Weibull models by maximum
+    likelihood to exact, right-censored and interval-censored data (a chart
+    alone is enough) with Fisher and likelihood-ratio bounds, by any factor, and
+    a Bayesian variant with a prior on the shape for programmes with few
+    failures; draws the probability plot from Kaplan-Meier or median-rank
+    points; forecasts returns month by month for the surviving fleet with
+    seasonality, deliveries, renewals, clean-point multipliers and a
+    two-dimensional warranty, per population or pooled, with a backtest;
+    estimates the mean cumulative function for repeat claims; and ships a
+    one-call HTML report, a Shiny explorer, a fleet simulator, synthetic example
+    data and one de-identified real-derived fleet. The estimators are checked against the 'survival'
+    package in the tests and a validation vignette.
+License: MIT + file LICENSE
+URL: https://github.com/nemirsky/fieldRel, https://nemirsky.github.io/fieldRel/
+BugReports: https://github.com/nemirsky/fieldRel/issues
+Encoding: UTF-8
+LazyData: true
+Depends: R (>= 4.1.0)
+Imports:
+    ggplot2 (>= 3.5.0),
+    grid,
+    rlang,
+    stats,
+    tools,
+    utils
+Suggests:
+    testthat (>= 3.0.0),
+    survival,
+    knitr,
+    rmarkdown,
+    shiny,
+    openxlsx,
+    tibble
+VignetteBuilder: knitr
+Config/testthat/edition: 3
+Roxygen: list(markdown = TRUE)
+Config/roxygen2/version: 8.1.1

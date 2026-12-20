@@ -1,0 +1,15 @@
+^.*\.Rproj$
+^\.Rproj\.user$
+^data-raw$
+^README\.Rmd$
+^\.github$
+^_pkgdown\.yml$
+^docs$
+^doc$
+^Meta$
+^fieldRel_.*\.tar\.gz$
+^\.Rhistory$
+^\.RData$
+^LICENSE\.md$
+^showcase$
+^man/figures/.*\.png$

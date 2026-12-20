@@ -1,0 +1,222 @@
+---
+title: "The same analysis, with and without fieldRel"
+subtitle: "From raw warranty claims to a forecast: sixty-odd lines of base R and survival that stop short, or nine that keep going"
+author: "Nicholas Nemirsky"
+date: today
+format:
+  html:
+    toc: true
+    embed-resources: true
+    fig-width: 7
+    fig-height: 4
+    code-fold: false
+execute:
+  echo: true
+  warning: false
+  message: false
+knitr:
+  opts_chunk:
+    fig.keep: last
+    comment: "#>"
+---
+
+```{r setup}
+#| include: false
+library(fieldRel)
+library(survival)
+library(ggplot2)
+theme_set(theme_minimal(base_size = 11))
+asof <- as.Date("2026-06-30")
+n_lines <- function(lab) sum(nzchar(trimws(knitr::knit_code$get(lab))))
+```
+
+Every warranty analysis has the same four steps: turn claims and a roster into one row per part, look at the
+claims by cohort and calendar, fit a lifetime model that respects the parts still running, and forecast what
+is still to come. This document does those four steps twice on the same data — the synthetic rear-camera fleet
+that ships with the package (`camera_claims`, `camera_fleet`: 9,793 vehicles, 1,156 claim rows) — first the
+long way with base R, `survival` and `ggplot2`, then with `fieldRel`. Both ways are shown in full. The numbers
+agree; the difference is what you have to write, and what you forget to.
+
+## 1. From claims and a roster to one row per part
+
+### The long way
+
+Cancelled tickets go, missing completion dates get a fallback, tickets opened within fourteen days of the
+previous repair are the same failure, and then the cascade: the original part runs from in-service to the first
+claim, each replacement from the previous repair's completion to the next claim, the last one to the as-of date.
+
+```{r long-intervals}
+cl <- camera_claims[!camera_claims$status %in% c("Cancelled", "Canceled", "Rejected", "Duplicate"), ]
+cl$created   <- as.Date(cl$created)
+cl$completed <- as.Date(cl$completed)
+cl$completed[!is.na(cl$completed) & cl$completed < cl$created] <- NA          # completed before created: bad data
+miss <- is.na(cl$completed)
+cl$completed[miss] <- as.Date(cl$wo_completed[miss])                           # fallback 1: the work-order date
+turn <- median(as.numeric(cl$completed - cl$created), na.rm = TRUE)
+miss <- is.na(cl$completed)
+cl$completed[miss] <- cl$created[miss] + turn                                  # fallback 2: median turnaround
+cl <- cl[order(cl$vin, cl$created), ]
+keep <- logical(nrow(cl)); last_vin <- ""; last_done <- as.Date(NA); last_i <- 0
+for (i in seq_len(nrow(cl))) {                                                 # merge duplicate tickets
+  if (cl$vin[i] == last_vin && !is.na(last_done) && as.numeric(cl$created[i] - last_done) <= 14) {
+    cl$completed[last_i] <- max(cl$completed[last_i], cl$completed[i]); last_done <- cl$completed[last_i]
+  } else { keep[i] <- TRUE; last_vin <- cl$vin[i]; last_done <- cl$completed[i]; last_i <- i }
+}
+cl <- cl[keep, ]
+by_vin <- split(cl, cl$vin)
+ins <- setNames(as.Date(camera_fleet$in_service), camera_fleet$vin)
+iv_long <- do.call(rbind, lapply(camera_fleet$vin, function(v) {               # the cascade, vehicle by vehicle
+  e <- by_vin[[v]]; n <- if (is.null(e)) 0L else nrow(e)
+  start <- c(ins[[v]], if (n) e$completed); end <- c(if (n) e$created, asof)
+  data.frame(vin = v, event_number = seq_len(n + 1), interval_start = start, interval_end = end,
+             failed = c(rep(1L, n), 0L), stringsAsFactors = FALSE)
+}))
+late <- iv_long$interval_end > asof                                            # censor at the as-of date
+iv_long$failed[late] <- 0L; iv_long$interval_end[late] <- asof
+iv_long$runtime_days <- as.numeric(iv_long$interval_end - iv_long$interval_start)
+iv_long <- iv_long[iv_long$interval_start < asof & iv_long$runtime_days > 0, ]
+c(intervals = nrow(iv_long), failures = sum(iv_long$failed), vehicles = length(unique(iv_long$vin)))
+```
+
+That is `r n_lines("long-intervals")` lines, and it took a loop, two fallbacks and a dedupe rule that each had
+to be remembered. Nothing reports how many tickets were cancelled, merged or imputed.
+
+### With fieldRel
+
+```{r short-intervals}
+iv <- build_intervals(camera_claims, camera_fleet, asof = "2026-06-30")
+```
+
+One line, and the QA block above is printed for free: tickets, cancellations, duplicates merged with the
+turnaround used, imputed starts, the event counts, zero-length intervals dropped, overlaps checked.
+
+## 2. The Nevada chart
+
+### The long way
+
+```{r long-nevada}
+#| fig-height: 5
+iv_long$cohort <- format(ins[iv_long$vin], "%Y-%m")
+f <- iv_long[iv_long$failed == 1, ]
+f$period <- format(f$interval_end, "%Y-%m")
+cells <- as.data.frame(table(cohort = f$cohort, period = f$period), stringsAsFactors = FALSE)
+units <- table(format(as.Date(camera_fleet$in_service), "%Y-%m"))
+cells$units <- as.numeric(units[cells$cohort])
+cells$rate  <- 1000 * cells$Freq / cells$units
+cells <- cells[cells$period >= cells$cohort, ]
+ggplot(cells, aes(period, cohort, fill = rate)) + geom_tile(colour = "white") +
+  scale_fill_gradient(low = "#FFF5EB", high = "#B30000", name = "per 1,000") +
+  scale_y_discrete(limits = rev(sort(unique(cells$cohort)))) +
+  labs(x = "calendar month of claim", y = "delivery cohort") +
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, size = 6), axis.text.y = element_text(size = 6))
+```
+
+`r n_lines("long-nevada")` lines, and it already has holes: months in which a cohort had no claims are missing
+rather than zero, vehicles delivered mid-month count as full exposure, there are no margins, and nothing tells
+you whether the pattern runs along the diagonals (age) or down the columns (calendar).
+
+### With fieldRel
+
+```{r short-nevada}
+#| fig-height: 5
+nv <- nevada_chart(iv)
+plot(nv, value = "rate", margins = TRUE)
+chart_signature(nv)
+```
+
+## 3. A Weibull fit that respects the parts still running
+
+### The long way
+
+```{r long-weibull}
+#| fig-height: 4
+sr <- survreg(Surv(runtime_days, failed) ~ 1, data = iv_long, dist = "weibull")
+beta_long <- 1 / sr$scale; eta_long <- unname(exp(coef(sr)))
+c(beta = beta_long, eta = eta_long, B10 = eta_long * (-log(0.9))^(1 / beta_long))
+km <- survfit(Surv(runtime_days, failed) ~ 1, data = iv_long)
+s <- summary(km, times = c(365, 730)); round(1 - s$surv, 4)                   # share failed by one and two years
+pts <- data.frame(t = km$time[km$n.event > 0], F = 1 - km$surv[km$n.event > 0])
+ggplot(pts, aes(log(t), log(-log(1 - F)))) + geom_point(size = 0.7, colour = "grey30") +
+  geom_abline(intercept = -beta_long * log(eta_long), slope = beta_long, colour = "steelblue4") +
+  labs(x = "log(age in days)", y = "log(-log(1 - F))", title = "Weibull probability plot, by hand")
+```
+
+`r n_lines("long-weibull")` lines. `survreg()` is excellent, but you have to know that its scale is 1/β and its
+intercept is log η, convert the Kaplan–Meier output yourself, draw the plot yourself, and there are no bounds on
+the line, no B-lives table, no grouped fits, no words.
+
+### With fieldRel
+
+```{r short-weibull}
+#| fig-height: 4.4
+fit <- fit_weibull(iv); fit
+weibull_plot(fit)
+km_at(kaplan_meier(iv), c(365, 730))
+```
+
+The same β and η (`fit_weibull()` is checked against `survreg()` in the package's own tests; any difference in the
+last digit comes from the few rows where the two cascades pick a different fallback date), with the bounds, the B-lives, the Kaplan–Meier points and the still-running parts drawn in, and `explain(fit)`
+one call away.
+
+## 4. Forecasting the claims still to come
+
+### The long way
+
+The expected claims in each coming month from the parts now running: each part's probability of failing in
+that month given the age it has already reached, summed over the fleet. Without seasonality, without the parts
+that fail and are replaced, with months of equal length.
+
+```{r long-forecast}
+S <- function(t) exp(-(t / eta_long)^beta_long)
+ages <- iv_long$runtime_days[iv_long$failed == 0]
+exp_long <- sapply(1:12, function(m) sum((S(ages + (m - 1) * 30.4375) - S(ages + m * 30.4375)) / S(ages)))
+round(exp_long, 1); round(sum(exp_long))
+```
+
+`r n_lines("long-forecast")` lines for the simplest version. Add seasonality, renewals, deliveries still to
+come, a warranty limit, a Monte-Carlo band on the parameters and a backtest, and this is where a project usually
+stops being an analysis and becomes a software job.
+
+### With fieldRel
+
+```{r short-forecast}
+#| fig-height: 3.8
+fc <- forecast_returns(fit, at_risk(iv), horizon = 12, n_sims = 0, renewals = FALSE)
+round(fc$expected, 1); round(sum(fc$expected))
+```
+
+Same numbers to within the calendar (the package uses the true month lengths). And the things the long way
+did not attempt are each one more argument or one more call:
+
+```{r short-extras}
+#| fig-height: 3.8
+seas <- estimate_seasonality(fit, iv)                                                     # calendar multipliers
+fc2  <- forecast_returns(fit, at_risk(iv), horizon = 12, seasonality = seas, n_sims = 200, seed = 1)
+plot(fc2, history = claims_by_month(iv))
+bt <- backtest_forecast(iv, asof = "2025-06-30", horizon = 12, n_sims = 0); bt       # did the recipe work last year?
+```
+
+## The tally
+
+```{r tally}
+#| echo: false
+long  <- c(n_lines("long-intervals"), n_lines("long-nevada"), n_lines("long-weibull"), n_lines("long-forecast"))
+short <- c(n_lines("short-intervals"), n_lines("short-nevada"), n_lines("short-weibull"), n_lines("short-forecast"))
+knitr::kable(data.frame(Step = c("Claims + roster to intervals", "Nevada chart", "Censored Weibull + Kaplan-Meier + plot", "12-month forecast", "Total"),
+                        `Base R + survival + ggplot2` = c(long, sum(long)), fieldRel = c(short, sum(short)),
+                        `What the short way adds` = c("QA block: cancelled, merged, imputed, overlaps", "exposure, margins, zero cells, signature",
+                                                      "90% bounds, B-lives, grouped fits, explain()", "seasonality, renewals, deliveries, bands, backtest", ""),
+                        check.names = FALSE), align = c("l", "r", "r", "l"))
+```
+
+The long way is not wrong. It is what every reliability engineer writes, once per project, in a notebook that
+nobody else can run, and it stops exactly where the interesting questions start. The point of a package is that
+the second project costs nothing, the rules (fourteen days, the fallbacks, the censoring date) are written down
+once and tested, and the questions after the fit — is it the season or the age, which zone, did the fix work —
+are a line each instead of an afternoon each.
+
+```{r}
+#| echo: false
+cat("fieldRel", as.character(packageVersion("fieldRel")), "| survival", as.character(packageVersion("survival")),
+    "| R", paste(R.version$major, R.version$minor, sep = "."))
+```

@@ -1,0 +1,11 @@
+.Rproj.user
+.Rhistory
+.RData
+.DS_Store
+doc
+Meta
+inst/doc
+docs
+*.tar.gz
+showcase/*_files
+showcase/*.html

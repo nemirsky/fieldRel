@@ -1,0 +1,71 @@
+test_that("the packaged datasets load with the expected shapes", {
+  sets <- list(camera_intervals, infant_intervals, cleanpoint_intervals, badlot_intervals, wearout_intervals, usage_intervals)
+  for (d in sets) {
+    expect_s3_class(d, "fr_intervals")
+    expect_true(all(c("vin", "event_number", "in_service", "interval_start", "interval_end", "runtime_days", "failed", "censor", "claim_id",
+                      "start_source", "build_date", "site", "home_state", "climate") %in% names(d)))
+    expect_equal(attr(d, "asof"), as.Date("2026-06-30"))
+    expect_true(all(d$runtime_days > 0)); expect_true(all(d$censor + d$failed == 1))
+    expect_equal(summary(d)$overlaps_within_vin, 0L)
+    expect_true(all(grepl("^V\\d{6}$", d$vin)))
+  }
+  expect_true(all(c("supplier", "software", "city", "state") %in% names(camera_intervals)))
+  expect_setequal(unique(camera_intervals$supplier), c("S1", "S2", "S3")); expect_setequal(unique(camera_intervals$software), c("1.0", "1.1", "2.0"))
+  expect_equal(nrow(camera_fleet), length(unique(camera_intervals$vin)))
+  expect_true(all(camera_claims$vin %in% camera_fleet$vin))
+  rebuilt <- build_intervals(camera_claims, camera_fleet, asof = "2026-06-30", keep = c("city", "state"), verbose = FALSE)
+  expect_equal(nrow(rebuilt), nrow(camera_intervals)); expect_equal(sum(rebuilt$failed), sum(camera_intervals$failed))
+  expect_equal(attr(wearout_intervals, "warranty_days"), 1095)
+  expect_true(all(as.numeric(wearout_intervals$interval_end - wearout_intervals$in_service) <= 1095))
+  expect_true(all(c("miles", "miles_cum", "miles_per_day") %in% names(usage_intervals)))
+  expect_s3_class(camera_nevada, "nevada_chart")
+  expect_equal(sum(camera_nevada$counts) + sum(camera_nevada$claims_before_window), sum(camera_intervals$failed))
+  expect_named(scenario_truth, c("camera", "infant", "clean_point", "bad_lot", "wearout", "usage", "bench"))
+  expect_equal(scenario_truth$camera$beta, 1.4); expect_equal(scenario_truth$wearout$warranty_days, 1095)
+  expect_equal(nrow(bench_test), 20); expect_equal(sum(bench_test$failed), 14)
+})
+
+test_that("the planted effects are there", {
+  fits <- fit_weibull(camera_intervals, by = "climate")
+  expect_lt(fits[["Aw"]]$eta, fits[["BWh"]]$eta)
+  fs <- fit_weibull(camera_intervals, by = "supplier")
+  expect_lt(fs[["S2"]]$eta, fs[["S1"]]$eta)
+  sw <- rate_table(camera_intervals, at = 12, by = "software")
+  expect_gt(sw$first_per_1000[sw$software == "1.1"], sw$first_per_1000[sw$software == "1.0"])
+  expect_gt(sw$first_per_1000[sw$software == "1.1"], sw$first_per_1000[sw$software == "2.0"])
+  # early life: a much higher KM failure share in the first 60 days than the camera example
+  expect_gt(km_at(kaplan_meier(infant_intervals), 60)$F, 3 * km_at(kaplan_meier(camera_intervals), 60)$F)
+  cp <- cleanpoint_intervals; cp$fix <- ifelse(cp$build_date >= as.Date("2024-07-01"), "post", "pre")
+  f_cp <- fit_weibull(cp, by = "fix"); expect_gt(f_cp[["post"]]$eta, 1.8 * f_cp[["pre"]]$eta)
+  bl <- badlot_intervals; bl$lot <- ifelse(month_label(bl$build_date) %in% c("2024-02", "2024-03"), "bad", "ok")
+  rl <- rate_table(bl, at = 12, by = "lot"); expect_gt(rl$first_per_1000[rl$lot == "bad"], 2 * rl$first_per_1000[rl$lot == "ok"])
+  expect_gt(fit_weibull(wearout_intervals)$beta, 2.3)
+  f_mi <- fit_weibull(usage_intervals, time = "miles", unit = "miles"); expect_lt(abs(f_mi$beta - 2) / 2, 0.15)
+})
+
+test_that("the de-identified heater data rebuild through the cascade and show their shape", {
+  expect_s3_class(heater_intervals, "fr_intervals")
+  expect_equal(attr(heater_intervals, "asof"), as.Date("2026-12-06"))
+  expect_true(all(grepl("^VIN\\d{5}$", heater_fleet$vin)))                    # new ids only
+  expect_true(all(heater_claims$vin %in% heater_fleet$vin))
+  expect_setequal(unique(heater_fleet$supplier), c("S1", "S2", "S3"))
+  expect_false(any(c("city", "service_request_number", "delivery_station_city") %in% names(heater_intervals)))
+  expect_equal(length(unique(heater_intervals$vin)), nrow(heater_fleet))
+  expect_gt(nrow(heater_fleet), 25000); expect_gt(sum(heater_intervals$failed), 2000)
+  expect_equal(summary(heater_intervals)$overlaps_within_vin, 0L)
+  rebuilt <- build_intervals(heater_claims, heater_fleet, asof = "2026-12-06", dedupe_days = 0, verbose = FALSE)
+  expect_equal(nrow(rebuilt), nrow(heater_intervals)); expect_equal(sum(rebuilt$failed), sum(heater_intervals$failed))
+  # the fit lands where an independent computation on the source put it (beta ~1.4, eta ~4,600 on the full fleet)
+  fit <- fit_weibull(heater_intervals)
+  expect_true(fit$beta > 1.2 && fit$beta < 1.65); expect_true(fit$eta > 3500 && fit$eta < 6000)
+  fz <- fit_weibull(heater_intervals, by = "climate")
+  expect_lt(fz[["Aw"]]$eta, fz[["Cfa"]]$eta); expect_lt(fz[["Cfa"]]$eta, fz[["Csb"]]$eta)      # humid hot, dry long
+  s <- estimate_seasonality(fit, heater_intervals)
+  expect_gt(mean(s$multiplier[7:8]), 2 * mean(s$multiplier[c(12, 1, 2)]))
+  # random suppliers carry no effect: the one-population test does not reject at the 1 % level
+  cmp <- compare_fits(fit_weibull(heater_intervals, by = "supplier"))
+  expect_gt(cmp$tests$p[1], 0.01)
+  # the 2026 countermeasure: actuals well below a forecast frozen at the end of 2025
+  bt <- backtest_forecast(heater_intervals, asof = "2025-12-06", horizon = 12, n_sims = 0)
+  expect_gt(attr(bt, "cumulative_error"), 0.3)
+})

@@ -1,0 +1,117 @@
+---
+title: "Getting started: from raw claims to a forecast in fifteen minutes"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started: from raw claims to a forecast in fifteen minutes}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 3.6, dpi = 72)
+library(fieldRel)
+```
+
+Field reliability starts with two files a warranty system hands over: a
+**claims** table (one row per ticket) and a **roster** (one row per vehicle
+with its in-service date). Everything else is derived from them. The package
+ships a synthetic pair for a rear camera module on a fictional fleet of about
+9,800 compact SUVs; nothing in it is real.
+
+```{r raw}
+str(camera_claims)
+str(camera_fleet)
+```
+
+## 1. Check the files, then build the intervals table
+
+`check_claims()` reports unparsed dates, claims after the pull date, completed
+dates before created dates, duplicate ids and vehicles missing from the roster.
+`build_intervals()` then turns the pair into **one row per part**: the original
+camera from in-service to its first claim, each replacement from the previous
+claim's completed date to the next claim, and the last part running to the
+as-of date. A row that ends without a claim is *censored*: the part had
+survived that long, which is evidence, not missing data.
+
+```{r build}
+check_claims(camera_claims, camera_fleet, asof = "2026-06-30")
+iv <- build_intervals(camera_claims, camera_fleet, asof = "2026-06-30", keep = c("city", "state"))
+head(iv[, c("vin", "event_number", "interval_start", "interval_end", "runtime_days", "failed", "start_source", "supplier")])
+```
+
+Read the QA block before anything else: event 1 should be about the fleet
+size and the later events fall fast (a fat event 2 means duplicate tickets
+were not merged), the censored share should be high (a low one means the
+claims were not joined to the whole roster), and overlaps within a vehicle
+should be zero. `censoring_plot()` is the picture of what the table holds.
+
+```{r censoring}
+censoring_plot(iv, n = 8)
+```
+
+## 2. Look before you model: the Nevada chart
+
+Rows are in-service cohorts, columns are calendar months of claims. Age runs
+along the diagonals; a season or a software release runs straight down a
+column; a bad build lot is a hot row. `chart_signature()` says which of the
+three the chart is mostly showing.
+
+```{r nevada, fig.height = 5}
+nv <- nevada_chart(iv)
+plot(nv, value = "rate", margins = TRUE)
+chart_signature(nv)
+```
+
+## 3. Fit the Weibull
+
+`fit_weibull()` is maximum likelihood with the censored rows counted properly.
+The probability plot puts age on a log axis and percent failed on the Weibull
+scale, so one population is a straight line with slope `beta`; the strip above
+it shows the parts still running today.
+
+```{r fit}
+fit <- fit_weibull(iv)
+fit
+weibull_plot(fit)
+b_life(fit)
+explain(fit)
+```
+
+The same table carries the columns every warranty analysis ends up splitting
+by. Three suppliers built the camera and the factory software version is
+stamped by build date; `by` fits one line per level and `rate_table()` reads
+claims per 1,000 vehicles at chosen ages.
+
+```{r by}
+fit_weibull(iv, by = "supplier")
+weibull_plot(fit_weibull(iv, by = "software"))
+rate_table(iv, at = c(12, 24), by = "supplier")
+```
+
+## 4. Forecast the returns, and check it
+
+Each surviving part contributes the probability of failing in a coming month
+given its age today; the hazard is scaled by a calendar multiplier
+(`estimate_seasonality()`), replaced parts come back at age zero, and planned
+deliveries start their own clocks. The backtest rewinds a year, refits, and
+compares the forecast with what then happened.
+
+```{r forecast}
+seas <- estimate_seasonality(fit, iv)
+plot(seas)
+fc <- forecast_returns(fit, at_risk(iv), horizon = 12, seasonality = seas, n_sims = 100, seed = 1)
+fc
+plot(fc, history = claims_by_month(iv))
+bt <- backtest_forecast(iv, asof = "2025-06-30", horizon = 12, n_sims = 0)
+plot(bt, per_1000 = TRUE)
+```
+
+## 5. What to read next
+
+`vignette("fieldRel")` walks through every function with the other datasets
+(early-life failures, a clean point, a bad lot, wear-out inside a warranty, a
+usage clock, and `heater_intervals`, a de-identified real fleet with a
+countermeasure in its history); `vignette("validation")` shows the estimators checked against
+the survival package; `glossary()` defines the words; `field_report(iv,
+"camera.html", by = "supplier")` writes all of the above as one HTML report
+and `field_app(iv)` opens the interactive explorer.

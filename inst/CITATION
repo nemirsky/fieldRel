@@ -1,0 +1,12 @@
+citHeader("To cite fieldRel in publications use:")
+
+bibentry(
+  bibtype = "Manual",
+  title   = "fieldRel: Field Reliability from Warranty Returns",
+  author  = person("Nicholas", "Nemirsky"),
+  year    = "2026",
+  note    = "R package version 1.0.0",
+  url     = "https://github.com/nemirsky/fieldRel",
+  textVersion = paste("Nemirsky, N. (2026). fieldRel: Field Reliability from Warranty Returns.",
+                      "R package version 1.0.0. https://github.com/nemirsky/fieldRel")
+)

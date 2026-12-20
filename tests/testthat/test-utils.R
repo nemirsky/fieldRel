@@ -1,0 +1,42 @@
+test_that("dates in the common export formats parse, and junk becomes NA", {
+  d <- as_date_safe(c("2024-03-05", "2024/03/05", "03/05/2024", "05.03.2024", "2024-03-05 13:45:00", "2024-03-05T13:45:00Z", "", "NA", "not a date"))
+  expect_equal(d[1:6], rep(as.Date("2024-03-05"), 6))
+  expect_true(all(is.na(d[7:9])))
+  expect_equal(as_date_safe(as.POSIXct("2024-03-05 23:00:00", tz = "UTC")), as.Date("2024-03-05"))
+  expect_equal(as_date_safe(factor("2024-03-05")), as.Date("2024-03-05"))
+  expect_equal(as_date_safe(19787), as.Date("2024-03-05"))
+  expect_equal(as_date_safe(as.Date("2024-03-05")), as.Date("2024-03-05"))
+})
+
+test_that("month arithmetic handles month ends and leap years", {
+  expect_equal(add_months(as.Date("2024-01-31"), 1), as.Date("2024-02-29"))
+  expect_equal(add_months(as.Date("2024-01-31"), 13), as.Date("2025-02-28"))
+  expect_equal(add_months(as.Date("2024-03-15"), -3), as.Date("2023-12-15"))
+  expect_equal(month_end(as.Date("2024-02-10")), as.Date("2024-02-29"))
+  expect_equal(month_start(as.Date("2024-02-10")), as.Date("2024-02-01"))
+  expect_equal(length(month_seq("2024-01-15", "2024-06-01")), 6)
+  expect_equal(months_between("2024-01-15", "2025-03-01"), 14)
+  expect_equal(parse_month(c("2024-3", "2024-03", "2024-03-20")), rep(as.Date("2024-03-01"), 3))
+  expect_equal(quarter_label(as.Date("2024-11-02")), "2024-Q4")
+  expect_equal(period_floor(as.Date("2024-11-02"), "quarter"), as.Date("2024-10-01"))
+  expect_equal(period_end(as.Date("2024-10-01"), "quarter"), as.Date("2024-12-31"))
+  expect_equal(period_label(as.Date("2024-01-01"), "week"), "2024-W01")
+  expect_equal(days_in_month(as.Date("2024-02-01")), 29L)
+})
+
+test_that("check_cols names the missing column and suggests a near miss", {
+  d <- data.frame(vin = 1, created = 2, in_service = 3)
+  expect_error(check_cols(d, "creted", "claims"), "creted")
+  expect_error(check_cols(d, "creted", "claims"), "did you mean")
+  expect_silent(check_cols(d, c("vin", "created"), "claims"))
+})
+
+test_that("group keys join and split factors", {
+  d <- data.frame(a = c("x", "x", NA), b = c("1", "2", "3"))
+  k <- group_key(d, c("a", "b"))
+  expect_equal(k, c("x / 1", "x / 2", NA))
+  out <- add_group_columns(data.frame(group = c("x / 1", "x / 2"), v = 1:2), c("a", "b"))
+  expect_equal(names(out), c("a", "b", "group", "v"))
+  expect_equal(out$b, c("1", "2"))
+  expect_equal(group_key(d, NULL), rep("all", 3))
+})

@@ -1,0 +1,102 @@
+---
+title: "`r params$title`"
+date: "`r format(Sys.Date(), '%d %B %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    theme: flatly
+params:
+  x: NULL
+  title: "Field reliability report"
+  by: NULL
+  horizon: 12
+  warranty_days: NULL
+  cost_per_repair: NULL
+  seasonality: TRUE
+  conf_level: 0.90
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 9, fig.height = 5.5)
+library(fieldRel)
+x <- params$x
+asof <- attr(x, "asof")
+if (is.null(asof)) asof <- max(as.Date(x$interval_end), na.rm = TRUE)
+by <- params$by
+try_section <- function(expr) tryCatch(expr, error = function(e) { cat("\n\n*Not available:*", conditionMessage(e), "\n\n"); invisible(NULL) })
+```
+
+## Fleet and claims
+
+```{r summary}
+units <- length(unique(x$vin)); fails <- sum(x$failed %in% 1)
+cat(sprintf("As of %s: %s vehicles, %s part intervals, %s failures (%.1f%% of vehicles have had at least one).\n\n",
+            format(as.Date(asof)), format(units, big.mark = ","), format(nrow(x), big.mark = ","), format(fails, big.mark = ","),
+            100 * length(unique(x$vin[x$failed %in% 1])) / units))
+try_section(print(summary(x)))
+```
+
+## Nevada chart
+
+```{r nevada, fig.height = 7}
+nv <- try_section(nevada_chart(x))
+if (!is.null(nv)) { print(plot(nv, value = "rate", margins = TRUE)); try_section(print(chart_signature(nv))) }
+```
+
+## Age view
+
+```{r age, fig.height = 7}
+try_section(print(plot(cohort_chart(x, axis = "age", by = "quarter", bin = 3), value = "cumulative", margins = TRUE)))
+```
+
+## Weibull
+
+```{r weibull}
+fit <- try_section(fit_weibull(x, conf_level = params$conf_level))
+if (!is.null(fit)) { print(fit); explain(fit); print(weibull_plot(fit)) }
+```
+
+```{r blife}
+if (!is.null(fit)) try_section(print(b_life(fit, p = c(1, 5, 10, 50))))
+```
+
+```{r hazard}
+if (!is.null(fit)) try_section(print(hazard_plot(x, fit = fit)))
+```
+
+## By group
+
+```{r bygroup, fig.height = 6}
+if (!is.null(by)) {
+  try_section({ fits <- fit_weibull(x, by = by, conf_level = params$conf_level); print(fits); print(compare_fits(fits)); print(weibull_plot(fits)) })
+  try_section({ rt <- rate_table(x, at = c(12, 24), by = by, conf_level = params$conf_level); print(rt); print(plot(rt)) })
+} else cat("No grouping column was given (`by`).\n")
+```
+
+## Seasonality
+
+```{r season}
+if (!is.null(fit) && isTRUE(params$seasonality)) try_section({ s <- estimate_seasonality(fit, x); print(s); print(plot(s)) })
+```
+
+## Forecast
+
+```{r forecast}
+if (!is.null(fit)) try_section({
+  seas <- if (isTRUE(params$seasonality)) estimate_seasonality(fit, x) else NULL
+  fc <- forecast_returns(fit, at_risk(x), horizon = params$horizon, seasonality = seas, warranty_days = params$warranty_days,
+                         cost_per_repair = params$cost_per_repair, n_sims = 200)
+  print(fc); explain(fc); print(plot(fc, history = claims_by_month(x)))
+})
+```
+
+## Repeat claims
+
+```{r mcf}
+try_section({ m <- if (is.null(by)) mcf(x) else mcf(x, by = by); print(m); print(plot(m)) })
+```
+
+---
+
+Generated with the fieldRel R package, version `r as.character(utils::packageVersion("fieldRel"))`.

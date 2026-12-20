@@ -1,0 +1,102 @@
+url: https://nemirsky.github.io/fieldRel/
+template:
+  bootstrap: 5
+  bslib:
+    primary: "#1F3864"
+
+home:
+  title: "fieldRel: field reliability from warranty returns"
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [search, github]
+
+articles:
+  - title: Guides
+    contents:
+      - getting-started
+      - fieldRel
+      - validation
+
+reference:
+  - title: From claims to intervals
+    desc: Read a claims file and a roster, check them, and build one row per part interval with the cascade for interim replacements.
+    contents:
+      - read_claims_file
+      - guess_columns
+      - rename_columns
+      - check_claims
+      - build_intervals
+      - as_intervals
+      - censor_at
+      - summary.fr_intervals
+      - add_usage
+      - as_lifedata
+  - title: Nevada and cohort charts
+    contents:
+      - nevada_chart
+      - cohort_chart
+      - plot.cohort_chart
+      - chart_signature
+      - read_nevada
+      - write_chart
+  - title: Weibull fitting and plotting
+    contents:
+      - fit_weibull
+      - predict.weibull_fit
+      - b_life
+      - beta_class
+      - lr_confint
+      - compare_fits
+      - fit_weibull_bayes
+      - weibull_plot
+      - reliability_plot
+      - kaplan_meier
+      - km_at
+      - nelson_aalen
+      - hazard_table
+      - median_ranks
+      - rank_regression
+      - rate_table
+  - title: Forecasting
+    contents:
+      - at_risk
+      - forecast_returns
+      - plot.returns_forecast
+      - forecast_by
+      - estimate_seasonality
+      - exposure_table
+      - claims_by_month
+      - backtest_forecast
+      - warranty_reserve
+  - title: Repeat claims
+    contents:
+      - mcf
+      - mcf_at
+      - mcf_compare
+  - title: Words, pictures, report and explorer
+    contents:
+      - explain
+      - glossary
+      - censoring_plot
+      - field_report
+      - report_template
+      - field_app
+  - title: Simulation and example data
+    contents:
+      - simulate_fleet
+      - scenario_truth
+      - camera_raw
+      - camera_intervals
+      - camera_nevada
+      - heater_data
+      - infant_intervals
+      - cleanpoint_intervals
+      - badlot_intervals
+      - wearout_intervals
+      - usage_intervals
+      - bench_test
+  - title: Package
+    contents:
+      - fieldRel-package

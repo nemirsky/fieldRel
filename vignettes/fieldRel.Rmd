@@ -1,0 +1,234 @@
+---
+title: "fieldRel: the full tour"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{fieldRel: the full tour}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 6, fig.height = 3.6, dpi = 72)
+library(fieldRel)
+```
+
+Every function in the package, in the order the work happens, on the
+synthetic datasets. `vignette("getting-started")` is the short version.
+
+## 1. From claims to intervals
+
+The cascade, with every rule named in `?build_intervals`. Column names are
+arguments, so any extract plugs in; `read_claims_file()` and
+`guess_columns()` get a CSV or Excel export into the standard names first.
+
+```{r intervals}
+odd <- data.frame(VehicleID = c("A", "A"), SR_Number = c("1", "2"), Open_Date = c("2024-06-01", "2025-02-10"), Closed_Date = c("2024-06-05", NA))
+guess_columns(odd)
+iv <- build_intervals(camera_claims, camera_fleet, asof = "2026-06-30", keep = c("city", "state"), verbose = FALSE)
+summary(iv)
+```
+
+A table built elsewhere (SQL, another tool) is adopted with `as_intervals()`;
+`censor_at()` rewinds any table to an earlier date; `add_usage()` puts miles or
+hours on every row from odometer readings or a daily telemetry table.
+
+```{r usage}
+head(usage_intervals[, c("vin", "runtime_days", "failed", "miles", "miles_cum", "miles_per_day")])
+```
+
+## 2. Nevada and cohort charts
+
+```{r charts, fig.height = 5}
+nv <- nevada_chart(iv, by = "quarter")
+plot(nv, margins = TRUE, label = TRUE)
+lc <- cohort_chart(iv, axis = "age", by = "quarter", bin = 3)
+plot(lc, value = "cumulative")
+plot(cohort_chart(usage_intervals, axis = "usage", usage_col = "miles_cum", bin = 10000, by = "quarter"))
+```
+
+The age axis divides each cell by the vehicles of the cohort that reached that
+age (the *exposure*), so young and old cohorts compare fairly; the usage axis
+does the same with miles. `events = "first"` drops repeat claims, which is what
+a first-failure Weibull assumes. The chart alone carries enough to fit:
+
+```{r chart-fit}
+fit_weibull(nevada_chart(iv, events = "first"))
+fit_weibull(iv[iv$event_number == 1, ])
+```
+
+A cohort chart can be read without the vehicle table at all. `read_nevada()`
+takes the wide CSV a warranty system exports; `write_chart()` writes one.
+
+```{r signature}
+chart_signature(camera_nevada)
+chart_signature(nevada_chart(wearout_intervals))
+chart_signature(nevada_chart(badlot_intervals, cohort_col = "build_date"))
+```
+
+## 3. The Weibull fit
+
+```{r weibull}
+fit <- fit_weibull(iv)
+summary(fit)
+predict(fit, c(365, 730, 1095))
+quantile(fit, c(0.01, 0.10))
+confint(fit)
+lr_confint(fit_weibull(iv[iv$site == "S05", ]), p = c(1, 10))     # likelihood-ratio bounds on a small group
+```
+
+### Points: Kaplan-Meier or median ranks
+
+```{r points}
+weibull_plot(fit, points = "km", point_bounds = TRUE)
+median_ranks(bench_test, time = "hours")
+rank_regression(bench_test, time = "hours")
+weibull_plot(fit_weibull(bench_test, time = "hours", unit = "hours"), points = "ranks", point_bounds = TRUE)
+```
+
+### Shape
+
+```{r hazard}
+hazard_plot(infant_intervals, fit_weibull(infant_intervals), bins = 10)
+fit_weibull(wearout_intervals)
+```
+
+### By group
+
+```{r groups, fig.height = 4}
+fits <- fit_weibull(iv, by = "climate")
+fits
+weibull_plot(fits)
+compare_fits(fits, ref = "Cfa")
+f2 <- fit_weibull(iv, by = c("supplier", "software"))
+weibull_plot(f2, colour = "supplier", facet = "software")
+rate_table(iv, at = c(12, 24), by = c("supplier", "software"))
+reliability_plot(fits, facet = TRUE)
+```
+
+### Few failures: bring a prior
+
+```{r bayes}
+few <- iv[iv$site == "S05" & iv$in_service >= as.Date("2024-07-01"), ]
+fit_weibull(few)
+fb <- fit_weibull_bayes(few, beta_prior = c(1.5, 0.25))
+fb
+weibull_plot(fb)
+c(flat_prior = fit_weibull_bayes(iv)$beta, mle = fit$beta)
+```
+
+### Weibayes and the usage clock
+
+```{r weibayes}
+fit_weibull(iv, beta_fixed = 1.5)
+fit_weibull(usage_intervals)                                  # days: the mixture of drivers flattens the slope
+fit_weibull(usage_intervals, time = "miles", unit = "miles")  # miles: the truth (beta 2, eta 60,000)
+```
+
+## 4. The forecast
+
+```{r forecast}
+ar <- at_risk(iv)
+ar
+seas <- estimate_seasonality(fit, iv)
+seas
+plan <- data.frame(month = c("2026-07", "2026-08", "2026-09", "2026-10"), units = c(500, 500, 400, 300))
+fc <- forecast_returns(fit, ar, horizon = 12, seasonality = seas, future_production = plan, n_sims = 100, seed = 1)
+fc
+plot(fc, history = claims_by_month(iv))
+explain(fc)
+```
+
+A redesigned service part believed 90 % effective is a renewal hazard
+multiplier; a build population carrying a fix is a hazard multiplier by
+population, or its own fit:
+
+```{r cleanpoint}
+forecast_returns(fit, ar, horizon = 12, seasonality = seas, renewal_hazard_mult = 0.1, n_sims = 0)
+cp <- cleanpoint_intervals; cp$fix <- ifelse(cp$build_date >= as.Date("2024-07-01"), "post", "pre")
+fits_cp <- fit_weibull(cp, by = "fix")
+fits_cp
+forecast_returns(fits_cp, at_risk(cp, population = "fix"), horizon = 12, n_sims = 0)
+```
+
+### Per population, and two warranty limits
+
+```{r by-pop}
+fb_sup <- forecast_by(fit_weibull(iv, by = "supplier"), at_risk(iv, population = "supplier"), horizon = 12, seasonality = seas, n_sims = 100, seed = 1)
+fb_sup
+plot(fb_sup)
+fit_u <- fit_weibull(usage_intervals); ar_u <- at_risk(usage_intervals, usage_rate = "miles_per_day")
+rbind(days_only = sum(forecast_returns(fit_u, ar_u, horizon = 12, warranty_days = 1095, n_sims = 0)$expected),
+      days_or_36k_miles = sum(forecast_returns(fit_u, ar_u, horizon = 12, warranty_days = 1095, warranty_usage = 36000, n_sims = 0)$expected))
+warranty_reserve(fit_u, usage_intervals, warranty_days = 1095, warranty_usage = 36000, usage_cum = "miles_cum", usage_rate = "miles_per_day",
+                 cost_per_repair = 420, by = "year")
+```
+
+### Check it
+
+```{r backtest}
+bt <- backtest_forecast(iv, asof = "2025-06-30", horizon = 12, n_sims = 0)
+bt
+plot(bt, per_1000 = TRUE)
+```
+
+The camera fleet carries supplier and software cohort effects that a pooled
+fit cannot follow, which is what the backtest is for: the per-1,000 view shows
+where the one-fleet model drifts, and `forecast_by()` is the answer.
+
+## 5. Repeat claims: the MCF
+
+```{r mcf}
+m <- mcf(iv, by = "supplier")
+m
+plot(m)
+mcf_compare(m, groups = c("S1", "S2"), at = c(12, 24))
+```
+
+## 6. Words, report, explorer
+
+```{r words}
+glossary("exposure")
+explain(camera_nevada)
+```
+
+`field_report(iv, "camera.html", title = "Rear camera", by = "supplier")`
+writes every section above as one HTML report; `field_app(iv)` opens the
+explorer, where the chart axis, cohort granularity, grouping factor, event
+filter and forecast horizon are menus and the chart, probability plot, fit
+table, forecast and rate table update together.
+
+## 7. A real-shaped fleet
+
+`heater_intervals` is the one dataset that was not simulated: a cabin heater
+on about 29,000 vans, derived from a real warranty population and
+de-identified (a random half of the vehicles, new ids, a per-vehicle date
+shift, no ticket numbers or cities, suppliers drawn at random). It has what the
+simulated fleets cannot have: a real delivery ramp, a real claim history, and a
+countermeasure. The summer of 2026 came in far below what a model frozen at
+the end of 2025 expected; the per-1,000 backtest view is the picture of it.
+
+```{r heater, fig.height = 5}
+summary(heater_intervals)
+hv <- nevada_chart(heater_intervals, by = "quarter", period_by = "month")
+plot(hv, value = "rate", margins = TRUE)
+chart_signature(nevada_chart(heater_intervals))
+fit_h <- fit_weibull(heater_intervals); fit_h
+fit_weibull(heater_intervals, by = "climate")
+estimate_seasonality(fit_h, heater_intervals)
+bt_h <- backtest_forecast(heater_intervals, asof = "2025-12-06", horizon = 12, n_sims = 0)
+bt_h
+plot(bt_h, per_1000 = TRUE)
+compare_fits(fit_weibull(heater_intervals, by = "supplier"))      # random suppliers: no difference, and the tests say so
+```
+
+## 8. Make your own data
+
+```{r simulate}
+sim <- simulate_fleet(3000, beta = 1.5, eta = 2500, asof = "2026-06-30", seasonality = scenario_truth$camera$seasonality,
+                      factors = list(supplier = list(levels = c("A", "B"), eta_mult = c(1, 0.7))), seed = 1)
+iv_sim <- build_intervals(sim$claims, sim$fleet, asof = "2026-06-30", verbose = FALSE)
+fit_weibull(iv_sim, by = "supplier")
+```
+
+Every packaged dataset was made this way; `scenario_truth` holds the
+parameters, so each method can be checked against what generated the data.
