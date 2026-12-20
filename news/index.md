@@ -1,5 +1,13 @@
 # Changelog
 
+## fieldRel 1.0.1
+
+- J. Edward Swan II (Mississippi State University) joins as author.
+- `CITATION.cff` added and the repository archived on Zenodo, so every
+  release has a DOI; `citation("fieldRel")` now reports the installed
+  version and the DOI.
+- Documentation site: <https://nemirsky.github.io/fieldRel/>
+
 ## fieldRel 1.0.0
 
 The rewrite from zero (built as 0.9.0, released as 1.0.0 once check,
