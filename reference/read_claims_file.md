@@ -60,7 +60,7 @@ or
 f <- tempfile(fileext = ".csv")
 write.csv(camera_claims, f, row.names = FALSE)
 cl <- read_claims_file(f)
-#> read 1,156 rows x 12 columns from file199046313637.csv
+#> read 1,156 rows x 12 columns from file194f60cc532f.csv
 #> column guess (role = column):
 #>   vin           = vin
 #>   in_service    = in_service
