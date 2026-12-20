@@ -52,6 +52,7 @@ Useful links:
 Authors:
 \itemize{
   \item Nicholas Nemirsky \email{nemirsky@gmail.com} [copyright holder]
+  \item J. Edward Swan II (Mississippi State University) (https://ed-swan.github.io)
 }
 
 }
