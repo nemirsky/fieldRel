@@ -140,3 +140,9 @@ forecast follow the warranty-analysis literature (Kalbfleisch, Lawless &
 Robinson 1991; Meeker & Escobar 1998) and what commercial tools such as
 JMP’s Reliability Forecast and Weibull++’s warranty folio do; fieldRel
 is an open-source R implementation of that workflow end to end.
+
+## Authors
+
+Nicholas Nemirsky (author, maintainer) and [J. Edward Swan
+II](https://ed-swan.github.io), Mississippi State University (author).
+MIT licence; cite with `citation("fieldRel")`.

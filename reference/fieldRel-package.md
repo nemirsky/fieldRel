@@ -103,3 +103,6 @@ holder\]
 Authors:
 
 - Nicholas Nemirsky <nemirsky@gmail.com> \[copyright holder\]
+
+- J. Edward Swan II (Mississippi State University)
+  (https://ed-swan.github.io)
