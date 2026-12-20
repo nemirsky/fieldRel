@@ -1,0 +1,31 @@
+# Citation metadata for GitHub ("Cite this repository") and Zenodo. Format: https://citation-file-format.github.io
+cff-version: 1.2.0
+message: "If you use fieldRel, please cite it as below."
+type: software
+title: "fieldRel: Field Reliability from Warranty Returns"
+version: 1.0.1
+date-released: 2026-12-20
+license: MIT
+repository-code: "https://github.com/nemirsky/fieldRel"
+url: "https://nemirsky.github.io/fieldRel/"
+abstract: >-
+  An R package for the warranty-returns workflow end to end: raw claims and a vehicle roster
+  become one row per part interval (with the cascade for interim replacements and a QA block),
+  the intervals become Nevada and cohort charts and censored Weibull fits with bounds and grouped
+  comparisons, the fit becomes a month-by-month returns forecast with seasonality, renewals and a
+  backtest, plus the mean cumulative function for repeat claims, a one-command HTML report and a
+  Shiny explorer. Estimators are checked against the survival package.
+keywords:
+  - reliability
+  - warranty
+  - Weibull
+  - survival analysis
+  - R
+authors:
+  - family-names: Nemirsky
+    given-names: Nicholas
+    email: nemirsky@gmail.com
+  - family-names: Swan II
+    given-names: J. Edward
+    affiliation: Mississippi State University
+    website: "https://ed-swan.github.io"

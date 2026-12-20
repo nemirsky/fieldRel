@@ -13,3 +13,5 @@
 ^LICENSE\.md$
 ^showcase$
 ^man/figures/.*\.png$
+^CITATION\.cff$
+^add_doi\.R$

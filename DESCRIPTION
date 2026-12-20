@@ -1,7 +1,7 @@
 Package: fieldRel
 Type: Package
 Title: Field Reliability from Warranty Returns
-Version: 1.0.0
+Version: 1.0.1
 Authors@R: c(
     person("Nicholas", "Nemirsky", email = "nemirsky@gmail.com", role = c("aut", "cre", "cph")),
     person("J. Edward", "Swan II", role = "aut", comment = c("Mississippi State University", URL = "https://ed-swan.github.io"))

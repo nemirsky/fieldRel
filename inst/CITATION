@@ -5,8 +5,8 @@ bibentry(
   title   = "fieldRel: Field Reliability from Warranty Returns",
   author  = c(person("Nicholas", "Nemirsky"), person("J. Edward", "Swan II")),
   year    = "2026",
-  note    = "R package version 1.0.0",
+  note    = paste("R package version", meta$Version),
   url     = "https://github.com/nemirsky/fieldRel",
-  textVersion = paste("Nemirsky, N. and Swan II, J. E. (2026). fieldRel: Field Reliability from Warranty Returns.",
-                      "R package version 1.0.0. https://github.com/nemirsky/fieldRel")
+  textVersion = paste0("Nemirsky, N. and Swan II, J. E. (2026). fieldRel: Field Reliability from Warranty Returns. ",
+                       "R package version ", meta$Version, ". https://github.com/nemirsky/fieldRel")
 )
