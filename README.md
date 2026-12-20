@@ -4,6 +4,7 @@
 [![R-CMD-check](https://github.com/nemirsky/fieldRel/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/nemirsky/fieldRel/actions/workflows/R-CMD-check.yaml)
 [![pkgdown](https://github.com/nemirsky/fieldRel/actions/workflows/pkgdown.yaml/badge.svg)](https://nemirsky.github.io/fieldRel/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25435723.svg)](https://doi.org/10.5281/zenodo.25435723)
 <!-- badges: end -->
 
 Field reliability from warranty returns, kept small enough to learn in an

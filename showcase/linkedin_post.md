@@ -39,6 +39,7 @@ What the data showed, in one or two calls each:
 The long way — base R, survival, ggplot2 — takes sixty-odd lines just to get to the fit and stops there. The package makes the questions after the fit a line each. 48 functions, every one with a runnable example, 600-odd tests, estimators cross-checked against survival, MIT licensed, pure R.
 
 Repo, docs, a side-by-side "with and without" notebook and a teaching lab: https://github.com/nemirsky/fieldRel
+Citable: https://doi.org/10.5281/zenodo.25435723
 
 I'd love feedback from anyone who does warranty or field-reliability work — what would you need it to do next?
 

@@ -7,6 +7,7 @@ version: 1.0.1
 date-released: 2026-12-20
 license: MIT
 repository-code: "https://github.com/nemirsky/fieldRel"
+doi: 10.5281/zenodo.25435723
 url: "https://nemirsky.github.io/fieldRel/"
 abstract: >-
   An R package for the warranty-returns workflow end to end: raw claims and a vehicle roster
