@@ -10,7 +10,7 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/nemirsky/fieldRel/blob/main/inst/CITATION)
+[`inst/CITATION`](https://github.com/nemirsky/fieldRel/blob/1.0.1/inst/CITATION)
 
 Nemirsky, N. and Swan II, J. E. (2026). fieldRel: Field Reliability from
 Warranty Returns. R package version 1.0.1.
